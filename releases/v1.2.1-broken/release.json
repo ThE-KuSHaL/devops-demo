@@ -1,0 +1,7 @@
+{
+  "version": "v1.2.1-broken",
+  "title": "Test Gate: Inject Broken Code (v1.2.1-broken)",
+  "shortLabel": "Broken Regression",
+  "description": "Injects a regression bug into item persistence and stats calculation in src/features.js so Stage 2 (Automated Tests) fails and protects healthy v1.2.0 Kubernetes Pods.",
+  "expectedTestPass": false
+}

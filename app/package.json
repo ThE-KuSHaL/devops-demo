@@ -1,0 +1,13 @@
+{
+  "name": "solodev-app",
+  "version": "1.0.0",
+  "description": "Solo-Developer Full-Stack Target App for CI/CD & Kubernetes Demo",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/app.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoloDev CI/CD — Interactive Story Mode</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- TOP ENVIRONMENT BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">⚡</div>
+      <div>
+        <h1>SoloDev CI/CD Story</h1>
+        <p class="brand-sub">One developer · Zero PR overhead · Real Git, Automated Tests, Docker &amp; Kubernetes</p>
+      </div>
+    </div>
+
+    <div class="env-strip">
+      <div class="env-pill" id="env-git" title="Local Git repository">
+        <span class="status-dot idle"></span>
+        <span class="env-label">Git</span>
+        <span class="env-val">checking...</span>
+      </div>
+      <div class="env-pill" id="env-docker" title="Docker Engine">
+        <span class="status-dot idle"></span>
+        <span class="env-label">Docker</span>
+        <span class="env-val">checking...</span>
+      </div>
+      <div class="env-pill" id="env-k8s" title="Active Kubernetes cluster">
+        <span class="status-dot idle"></span>
+        <span class="env-label">K8s</span>
+        <span class="env-val">checking...</span>
+      </div>
+      <div class="env-pill live-version-pill" title="Version currently answering on localhost:30080">
+        <span class="status-dot idle" id="live-app-dot"></span>
+        <span class="env-label">Live App</span>
+        <span class="env-val" id="live-app-version">--</span>
+      </div>
+      <a class="btn btn-outline btn-sm" href="http://localhost:30080" target="_blank" rel="noopener noreferrer">
+        ↗ Open App
+      </a>
+      <button id="reset-demo-btn" class="btn btn-reset btn-sm" type="button">
+        ↺ Reset Demo to v1.0.0
+      </button>
+    </div>
+  </header>
+
+  <!-- 4-CHAPTER STORY STEPPER -->
+  <nav class="story-stepper" id="story-stepper" aria-label="CI/CD Story Chapters"></nav>
+
+  <!-- ACTIVE CHAPTER WINDOW -->
+  <main class="chapter-shell">
+    <!-- CHAPTER STORY HERO -->
+    <section class="story-hero" id="story-hero">
+      <div class="story-copy">
+        <div class="chapter-kicker-row">
+          <span class="chapter-kicker" id="chapter-kicker">STEP 1 OF 4</span>
+          <span class="chapter-version-pill" id="chapter-version-pill">v1.0.0</span>
+          <span class="chapter-git-pill" id="git-head-badge">Git HEAD: --</span>
+        </div>
+        <h2 class="chapter-title" id="chapter-title">Loading chapter...</h2>
+        <p class="chapter-narrative" id="chapter-narrative"></p>
+
+        <div class="watch-box">
+          <div class="watch-heading">What to watch for in this window:</div>
+          <ul class="watch-list" id="watch-list"></ul>
+        </div>
+      </div>
+
+      <div class="story-actions-card">
+        <div class="action-step">
+          <div class="action-label-row">
+            <span class="action-num">1</span>
+            <span class="action-label">Prepare Code Change</span>
+            <span class="action-status-tag" id="code-ready-tag">Pending</span>
+          </div>
+          <button id="load-code-btn" class="btn btn-secondary btn-block" type="button">
+            Load Code into ./app
+          </button>
+          <p class="action-hint" id="load-code-hint">Copies this chapter's real files into ./app so you can inspect the diff.</p>
+        </div>
+
+        <div class="action-step">
+          <div class="action-label-row">
+            <span class="action-num">2</span>
+            <span class="action-label">Run Real CI/CD Pipeline</span>
+            <span class="overall-badge status-idle" id="overall-badge">Idle</span>
+          </div>
+          <button id="run-pipeline-btn" class="btn btn-primary btn-block" type="button">
+            ▶ Run Solo CI/CD Pipeline &amp; Deploy
+          </button>
+          <p class="action-hint" id="run-pipeline-hint">Commits, runs automated tests, builds container, and updates Kubernetes.</p>
+        </div>
+
+        <div class="chapter-nav-footer">
+          <button id="prev-chapter-btn" class="btn btn-ghost btn-sm" type="button">← Previous Step</button>
+          <button id="next-chapter-btn" class="btn btn-ghost btn-sm" type="button">Next Step →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN SPLIT WORKSPACE FOR CURRENT CHAPTER -->
+    <div class="chapter-grid">
+      <!-- LEFT: PIPELINE STAGES + CODE DIFF / CLI LOGS -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Inside the Solo CI/CD Pipeline</h3>
+            <p class="panel-sub">Every stage runs a real local tool—no mocks, no PR gates</p>
+          </div>
+        </div>
+
+        <div class="stages-list" id="stages-list"></div>
+
+        <!-- ALWAYS-VISIBLE LIVE PIPELINE CONSOLE (SSE) -->
+        <div class="inspector-card">
+          <div class="card-bar">
+            <div class="card-bar-title">
+              <span class="status-dot running" id="sse-dot"></span>
+              <span>Live Pipeline Console (SSE)</span>
+            </div>
+            <button type="button" id="clear-logs-btn" class="btn-mini">Clear</button>
+          </div>
+          <div class="terminal-body" id="terminal-logs"></div>
+        </div>
+
+        <!-- ALWAYS-VISIBLE CODE SUMMARY & LIVE GIT DIFF -->
+        <div class="inspector-card">
+          <div class="card-bar">
+            <div class="card-bar-title">
+              <span>What Changed in Code (<code>git diff HEAD</code>)</span>
+            </div>
+            <span class="diff-stats-pill" id="diff-stats">Clean working tree</span>
+          </div>
+          <div class="plain-change-box" id="plain-change-box"></div>
+          <div class="diff-files" id="diff-files"></div>
+          <pre class="diff-viewer" id="diff-viewer">Click "Load Code into ./app" above to preview the exact code changes.</pre>
+        </div>
+
+        <!-- BACKUP COLLAPSIBLE MANUAL VERIFICATION COMMANDS -->
+        <details class="cli-verify-card">
+          <summary class="cli-verify-header">
+            <div class="cli-verify-meta">
+              <div class="cli-verify-title" id="cli-verify-title">Backup: Manual Terminal Commands</div>
+              <div class="cli-verify-sub">Optional backup if you also want to verify Git / Docker / K8s manually in VS Code terminal</div>
+            </div>
+            <button id="copy-cli-btn" class="btn btn-outline btn-sm" type="button">Copy Commands</button>
+          </summary>
+          <pre class="cli-verify-code" id="cli-verify-code"></pre>
+        </details>
+      </section>
+
+      <!-- RIGHT: CHAPTER SPOTLIGHT + K8S PODS + LIVE APP -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>What Is Happening in Kubernetes</h3>
+            <p class="panel-sub">Live cluster state at <code>http://localhost:30080</code> (refreshes every 2s)</p>
+          </div>
+          <span class="replica-badge" id="replica-badge">0/2 Ready</span>
+        </div>
+
+        <!-- CHAPTER-TAILORED INTERACTIVE SPOTLIGHT -->
+        <div class="spotlight-card" id="spotlight-card"></div>
+
+        <!-- LIVE KUBERNETES POD CARDS -->
+        <div>
+          <div class="section-label-row">
+            <span class="section-label">Running Kubernetes Pods (Replicas)</span>
+            <span class="probe-mini" id="probe-mini">Probing...</span>
+          </div>
+          <div class="pods-list" id="pods-list">
+            <div class="empty-state">Checking Kubernetes Pods...</div>
+          </div>
+        </div>
+
+        <!-- LIVE DEPLOYED APP PREVIEW -->
+        <div class="preview-card">
+          <div class="preview-bar">
+            <div>
+              <strong>Live Deployed App</strong>
+              <span class="preview-url">http://localhost:30080</span>
+            </div>
+            <div class="preview-controls">
+              <button id="reload-preview-btn" class="btn-mini" type="button">↻ Reload</button>
+              <button id="toggle-preview-btn" class="btn-mini" type="button">Hide</button>
+            </div>
+          </div>
+          <div id="preview-frame-wrap">
+            <iframe id="app-preview-frame" src="http://localhost:30080" title="Live SoloDev App"></iframe>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

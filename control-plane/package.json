@@ -1,0 +1,12 @@
+{
+  "name": "solodev-control-plane",
+  "version": "1.0.0",
+  "description": "Solo-Developer CI/CD & Kubernetes Control Plane Dashboard",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

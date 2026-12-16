@@ -1,0 +1,7 @@
+{
+  "version": "v1.0.0",
+  "title": "Step 1: v1.0.0 Base Skeleton",
+  "shortLabel": "Base Skeleton",
+  "description": "Minimal full-stack Express + dark SPA displaying live version badge, Kubernetes Pod hostname, and Refresh Pod load-balancer test.",
+  "expectedTestPass": true
+}

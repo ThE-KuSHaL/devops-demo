@@ -1,0 +1,7 @@
+{
+  "version": "v1.1.0",
+  "title": "Step 2: Inject Feature 1 (v1.1.0 CRUD App)",
+  "shortLabel": "Feature 1: CRUD Tasks",
+  "description": "Adds GET/POST/PATCH/DELETE /api/items endpoints, an interactive dark-mode Task & Note workspace UI, and unit tests for item CRUD.",
+  "expectedTestPass": true
+}

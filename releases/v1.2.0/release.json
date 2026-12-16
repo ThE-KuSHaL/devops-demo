@@ -1,0 +1,7 @@
+{
+  "version": "v1.2.0",
+  "title": "Step 3: Inject Feature 2 (v1.2.0 Search & Metrics)",
+  "shortLabel": "Feature 2: Search & Metrics",
+  "description": "Adds real-time item filtering (?q & ?tag), GET /api/stats live system metrics endpoint, live metric cards in UI, and search/stats unit tests.",
+  "expectedTestPass": true
+}
