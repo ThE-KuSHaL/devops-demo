@@ -17,9 +17,9 @@ const CHAPTERS = [
     loadLabel: 'Load v1.0.0 Base Code',
     runLabel: '▶ Build & Deploy v1.0.0',
     verifyCommands: [
-      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA\\app"',
+      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA"',
       'git status -s',
-      'git log --oneline --decorate',
+      'git log --graph --oneline --decorate -n 6',
       'git show --stat v1.0.0',
       'docker images solodev-app',
       'kubectl get pods -l app=solodev-app -o wide',
@@ -43,9 +43,9 @@ const CHAPTERS = [
     loadLabel: '1. Inject Feature 1 Code (v1.1.0)',
     runLabel: '▶ Run Solo CI/CD & Deploy v1.1.0',
     verifyCommands: [
-      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA\\app"',
+      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA"',
       'git status -s',
-      'git log --oneline --decorate',
+      'git log --graph --oneline --decorate -n 6',
       'git show --stat v1.1.0',
       'git diff v1.0.0..v1.1.0 --stat',
       'docker images solodev-app',
@@ -70,9 +70,9 @@ const CHAPTERS = [
     loadLabel: '1. Inject Feature 2 Code (v1.2.0)',
     runLabel: '▶ Roll Out v1.2.0 (Zero Downtime)',
     verifyCommands: [
-      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA\\app"',
+      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA"',
       'git status -s',
-      'git log --oneline --decorate',
+      'git log --graph --oneline --decorate -n 6',
       'git show --stat v1.2.0',
       'git diff v1.1.0..v1.2.0 --stat',
       'docker images solodev-app',
@@ -99,12 +99,12 @@ const CHAPTERS = [
     runLabel: '▶ Run Pipeline (Trigger Test Gate)',
     isGate: true,
     verifyCommands: [
-      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA\\app"',
+      'cd "C:\\Users\\Kushal H J\\Desktop\\DevOps_ABA"',
       'git status -s',
-      'git log --oneline --decorate',
+      'git log --graph --oneline --decorate -n 6',
       'git show --stat v1.2.1-broken',
       'git diff v1.2.0..v1.2.1-broken',
-      'npm test',
+      'npm --prefix app test',
       'kubectl get pods -l app=solodev-app -o wide',
     ].join('\n'),
   },
@@ -298,6 +298,55 @@ function renderPipeline() {
               ${escapeHtml(statusTextMap[stage.status] || stage.status)}
             </span>
             <span class="stage-duration">${formatDuration(stage.durationMs)}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderGitGraph() {
+  const git = state.git;
+  const branchEl = document.getElementById('git-branch-pill');
+  const listEl = document.getElementById('git-graph-list');
+  if (!branchEl || !listEl || !git) return;
+
+  const branchName = git.branch || 'main';
+  branchEl.textContent = `branch: ${branchName} · ${git.commits?.length || 0} commits shown`;
+
+  const commits = git.commits || [];
+  if (commits.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">No commits found in repository.</div>';
+    return;
+  }
+
+  listEl.innerHTML = commits
+    .map((c) => {
+      const tagBadges = (c.tags || [])
+        .map((t) => {
+          const isBroken = t.includes('broken');
+          return `<span class="git-ref-badge tag-badge ${isBroken ? 'tag-broken' : ''}">${escapeHtml(t)}</span>`;
+        })
+        .join('');
+      const branchBadges = (c.branches || [])
+        .map((b) => `<span class="git-ref-badge">${escapeHtml(b)}</span>`)
+        .join('');
+
+      return `
+        <div class="git-node ${c.isHead ? 'is-head' : ''}">
+          <div class="git-rail">
+            <span class="git-stem git-stem-top"></span>
+            <span class="git-dot"></span>
+            <span class="git-stem git-stem-bot"></span>
+          </div>
+          <div class="git-commit-body">
+            <div class="git-commit-top">
+              <span class="git-hash">${escapeHtml(c.hash)}</span>
+              ${tagBadges}
+              ${branchBadges}
+              <span class="git-time">${escapeHtml(c.relativeTime || '')}</span>
+            </div>
+            <div class="git-subject" title="${escapeHtml(c.subject)}">${escapeHtml(c.subject)}</div>
           </div>
         </div>
       `;
@@ -590,6 +639,7 @@ function renderAll() {
   renderStepper();
   renderStoryHero();
   renderPipeline();
+  renderGitGraph();
   renderDiff();
   renderCliVerify();
   renderPods();
@@ -794,10 +844,15 @@ function connectSSE() {
 
   source.addEventListener('state', async (e) => {
     const pipelineState = JSON.parse(e.data);
+    const prevStage0Status = state.pipeline?.stages?.[0]?.status;
     state.pipeline = pipelineState;
     renderPipeline();
     renderStoryHero();
     renderSpotlight();
+
+    if (prevStage0Status !== 'passed' && pipelineState.stages?.[0]?.status === 'passed') {
+      await refreshStatus();
+    }
 
     if (!pipelineState.running) {
       state.uptimeMonitor.active = false;

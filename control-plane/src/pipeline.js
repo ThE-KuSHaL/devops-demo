@@ -12,7 +12,26 @@ const DEPLOYMENT_YAML = path.join(K8S_DIR, 'deployment.yaml');
 
 const RELEASE_ORDER = ['v1.0.0', 'v1.1.0', 'v1.2.0', 'v1.2.1-broken'];
 const SNAPSHOT_FILES = ['src/features.js', 'public/index.html', 'test/app.test.js'];
+const SNAPSHOT_REPO_PATHS = SNAPSHOT_FILES.map((relPath) => `app/${relPath}`);
+const DEMO_MANAGED_PATHS = [...SNAPSHOT_REPO_PATHS, 'k8s/deployment.yaml'];
+const DEMO_ONLY_TAGS = ['v1.1.0', 'v1.2.0', 'v1.2.1-broken'];
+const BASELINE_REF = 'refs/solodev/base';
+const RELEASE_COMMIT_MESSAGES = {
+  'v1.0.0': 'chore(v1.0.0): base Express app skeleton, /api/health & /api/info endpoints',
+  'v1.1.0': 'feat(v1.1.0): add Tasks CRUD REST API (/api/items) & workspace UI',
+  'v1.2.0': 'feat(v1.2.0): add live search filtering (?q, ?tag) & /api/stats metrics',
+  'v1.2.1-broken': 'test(v1.2.1-broken): inject persistence & stats regression for CI test gate',
+};
 const MAX_LOGS = 400;
+
+function isStackedDemoCommit(subject = '', refs = '') {
+  if (DEMO_ONLY_TAGS.some((tag) => refs.includes(`tag: ${tag}`))) {
+    return true;
+  }
+  return /^(feat|test)\(v1\.(1\.0|2\.0|2\.1-broken)\):|^release:\s*v1\.(1\.0|2\.0|2\.1-broken)/.test(
+    subject.trim()
+  );
+}
 
 const STAGE_TEMPLATES = [
   { id: 'commit', name: 'Version & Commit', command: 'git add · commit · tag' },
@@ -115,28 +134,79 @@ class PipelineController extends EventEmitter {
     };
   }
 
-  async ensureAppGitRepo() {
-    if (fs.existsSync(path.join(APP_DIR, '.git'))) {
+  async ensureRepoReady() {
+    if (fs.existsSync(path.join(ROOT_DIR, '.git'))) {
       return;
     }
     this.copyReleaseSnapshot('v1.0.0');
-    await execCapture('git', ['init', '-b', 'main'], APP_DIR);
-    await execCapture('git', ['config', 'core.autocrlf', 'false'], APP_DIR);
-    await execCapture('git', ['add', '-A'], APP_DIR);
-    await execCapture('git', ['commit', '-m', 'chore: initial v1.0.0 base skeleton'], APP_DIR);
-    await execCapture('git', ['tag', '-f', 'v1.0.0'], APP_DIR);
+    this.updateDeploymentImage('v1.0.0');
+    await execCapture('git', ['init', '-b', 'main'], ROOT_DIR);
+    await execCapture('git', ['config', 'core.autocrlf', 'false'], ROOT_DIR);
+    await execCapture('git', ['add', '-A'], ROOT_DIR);
+    await execCapture('git', ['commit', '-m', RELEASE_COMMIT_MESSAGES['v1.0.0']], ROOT_DIR);
+    await execCapture('git', ['tag', '-f', 'v1.0.0'], ROOT_DIR);
+    const headRes = await execCapture('git', ['rev-parse', 'HEAD'], ROOT_DIR);
+    if (headRes.code === 0 && headRes.stdout.trim()) {
+      await execCapture('git', ['update-ref', BASELINE_REF, headRes.stdout.trim()], ROOT_DIR);
+    }
+  }
+
+  async resolveBaselineHash() {
+    await this.ensureRepoReady();
+
+    const tagsRes = await execCapture('git', ['tag', '--list', ...DEMO_ONLY_TAGS], ROOT_DIR);
+    const hasDemoTags = tagsRes.code === 0 && tagsRes.stdout.trim().length > 0;
+
+    const headInfoRes = await execCapture('git', ['log', '-n', '1', '--format=%H%x09%s%x09%D'], ROOT_DIR);
+    const [headHash = '', headSubject = '', headRefs = ''] =
+      headInfoRes.code === 0 ? headInfoRes.stdout.trim().split('\t') : [];
+
+    // While no demo releases are stacked above baseline, keep baseline pinned to current HEAD
+    if (!hasDemoTags && headHash && !isStackedDemoCommit(headSubject, headRefs)) {
+      await execCapture('git', ['update-ref', BASELINE_REF, headHash], ROOT_DIR);
+      return headHash;
+    }
+
+    const refRes = await execCapture('git', ['rev-parse', '--verify', BASELINE_REF], ROOT_DIR);
+    if (refRes.code === 0) {
+      const candidate = refRes.stdout.trim();
+      const ancRes = await execCapture('git', ['merge-base', '--is-ancestor', candidate, 'HEAD'], ROOT_DIR);
+      if (ancRes.code === 0) {
+        return candidate;
+      }
+    }
+
+    const logRes = await execCapture('git', ['log', '-n', '30', '--format=%H%x09%s%x09%D'], ROOT_DIR);
+    if (logRes.code === 0) {
+      const lines = logRes.stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (const line of lines) {
+        const [hash, subject = '', refs = ''] = line.split('\t');
+        if (!isStackedDemoCommit(subject, refs)) {
+          await execCapture('git', ['update-ref', BASELINE_REF, hash], ROOT_DIR);
+          return hash;
+        }
+      }
+    }
+
+    const tagRes = await execCapture('git', ['rev-parse', '--verify', 'refs/tags/v1.0.0'], ROOT_DIR);
+    if (tagRes.code === 0) {
+      return tagRes.stdout.trim();
+    }
+    return headHash;
   }
 
   async getGitState() {
-    await this.ensureAppGitRepo();
-    const [branchRes, headRes, tagsRes, statusRes, diffRes] = await Promise.all([
-      execCapture('git', ['rev-parse', '--abbrev-ref', 'HEAD'], APP_DIR),
-      execCapture('git', ['rev-parse', '--short', 'HEAD'], APP_DIR),
-      execCapture('git', ['tag', '--points-at', 'HEAD'], APP_DIR),
-      execCapture('git', ['status', '--short'], APP_DIR),
-      execCapture('git', ['diff', 'HEAD'], APP_DIR),
+    await this.ensureRepoReady();
+    const [branchRes, headRes, tagsRes, statusRes, diffRes, logRes] = await Promise.all([
+      execCapture('git', ['rev-parse', '--abbrev-ref', 'HEAD'], ROOT_DIR),
+      execCapture('git', ['rev-parse', '--short', 'HEAD'], ROOT_DIR),
+      execCapture('git', ['tag', '--points-at', 'HEAD'], ROOT_DIR),
+      execCapture('git', ['status', '--short', '--', ...DEMO_MANAGED_PATHS], ROOT_DIR),
+      execCapture('git', ['diff', 'HEAD', '--', ...DEMO_MANAGED_PATHS], ROOT_DIR),
+      execCapture('git', ['log', '-n', '8', '--format=%h%x09%s%x09%D%x09%cr'], ROOT_DIR),
     ]);
 
+    const headCommit = headRes.stdout.trim() || 'none';
     const headTags = tagsRes.code === 0
       ? tagsRes.stdout.trim().split(/\r?\n/).filter(Boolean)
       : [];
@@ -156,14 +226,39 @@ class PipelineController extends EventEmitter {
       .filter(Boolean)
       .map((line) => line.trim());
 
+    const commits = (logRes.stdout || '')
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => {
+        const [hash = '', subject = '', refsRaw = '', relativeTime = ''] = line.split('\t');
+        const refs = refsRaw
+          .split(',')
+          .map((r) => r.trim())
+          .filter(Boolean);
+        const tags = refs
+          .filter((r) => r.startsWith('tag: '))
+          .map((r) => r.replace(/^tag:\s*/, ''));
+        const branches = refs.filter((r) => !r.startsWith('tag: '));
+        return {
+          hash,
+          subject,
+          tags,
+          branches,
+          isHead: hash === headCommit,
+          relativeTime,
+        };
+      });
+
     return {
       branch: branchRes.stdout.trim() || 'main',
-      headCommit: headRes.stdout.trim() || 'none',
+      headCommit,
       headTags,
       dirty: changedFiles.length > 0,
       changedFiles,
       diff: diffText,
       stats: { additions, deletions },
+      commits,
     };
   }
 
@@ -252,36 +347,49 @@ class PipelineController extends EventEmitter {
       // Ensure requested snapshot is present in ./app
       this.copyReleaseSnapshot(version);
 
-      // STAGE 1: Version & Commit
+      // STAGE 1: Version & Commit in unified DevOps_ABA Git repo
       const s1Start = Date.now();
+      const baseHash = await this.resolveBaselineHash();
+      const commitMessage = RELEASE_COMMIT_MESSAGES[version] || `release(${version}): deploy ${version}`;
+      let committedNewRelease = false;
+
       this.setStage(0, { status: 'running', detail: `Committing & tagging ${version}` });
-      this.appendLog(`[Stage 1] Staging changes in ./app and committing ${version}...`, 'stage', 'commit');
+      this.appendLog(`[Stage 1] Staging ./app snapshot and committing "${commitMessage}"...`, 'stage', 'commit');
 
-      const addRes = await runCommand('git', ['add', '-A'], {
-        cwd: APP_DIR,
-        onLine: (line, stream) => this.appendLog(line, stream === 'stderr' ? 'warn' : 'info', 'commit'),
-      });
-      if (addRes.code !== 0) {
-        throw new Error('git add failed');
-      }
-
-      const statusRes = await execCapture('git', ['status', '--porcelain'], APP_DIR);
+      const statusRes = await execCapture(
+        'git',
+        ['status', '--porcelain', '--', ...SNAPSHOT_REPO_PATHS],
+        ROOT_DIR
+      );
       if (statusRes.stdout.trim().length > 0) {
-        const commitRes = await runCommand('git', ['commit', '-m', `release: ${version}`], {
-          cwd: APP_DIR,
+        const addRes = await runCommand('git', ['add', '--', ...SNAPSHOT_REPO_PATHS], {
+          cwd: ROOT_DIR,
           onLine: (line, stream) => this.appendLog(line, stream === 'stderr' ? 'warn' : 'info', 'commit'),
         });
+        if (addRes.code !== 0) {
+          throw new Error('git add failed');
+        }
+
+        const commitRes = await runCommand(
+          'git',
+          ['commit', '-m', commitMessage, '--', ...SNAPSHOT_REPO_PATHS],
+          {
+            cwd: ROOT_DIR,
+            onLine: (line, stream) => this.appendLog(line, stream === 'stderr' ? 'warn' : 'info', 'commit'),
+          }
+        );
         if (commitRes.code !== 0) {
           this.setStage(0, { status: 'failed', durationMs: Date.now() - s1Start, detail: 'git commit failed' });
           this.skipRemainingStages(1, 'Skipped due to Stage 1 failure');
           throw new Error('Stage 1 failed during git commit');
         }
+        committedNewRelease = true;
       } else {
         this.appendLog(`Working tree matches HEAD; ensuring tag ${version} points to HEAD.`, 'info', 'commit');
       }
 
       const tagRes = await runCommand('git', ['tag', '-f', version], {
-        cwd: APP_DIR,
+        cwd: ROOT_DIR,
         onLine: (line, stream) => this.appendLog(line, stream === 'stderr' ? 'warn' : 'info', 'commit'),
       });
       if (tagRes.code !== 0) {
@@ -293,9 +401,9 @@ class PipelineController extends EventEmitter {
       this.setStage(0, {
         status: 'passed',
         durationMs: Date.now() - s1Start,
-        detail: `Tagged ${version}`,
+        detail: `${commitMessage} [${version}]`,
       });
-      this.appendLog(`[Stage 1] Passed — tagged ${version}`, 'success', 'commit');
+      this.appendLog(`[Stage 1] Passed — tagged ${version} in Git Graph`, 'success', 'commit');
 
       // STAGE 2: Automated Tests
       const s2Start = Date.now();
@@ -433,6 +541,31 @@ class PipelineController extends EventEmitter {
 
       await this.waitForPodConvergence(version);
 
+      // Keep k8s/deployment.yaml synchronized cleanly in the new release commit (never amend baseHash or origin/main)
+      const k8sStatus = await execCapture(
+        'git',
+        ['status', '--porcelain', '--', 'k8s/deployment.yaml'],
+        ROOT_DIR
+      );
+      if (k8sStatus.stdout.trim().length > 0 && committedNewRelease) {
+        const currentHeadRes = await execCapture('git', ['rev-parse', 'HEAD'], ROOT_DIR);
+        const currentHead = currentHeadRes.stdout.trim();
+        const originCheck = await execCapture('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], ROOT_DIR);
+        const isAlreadyPushed = originCheck.code === 0;
+        const stagedOtherRes = await execCapture('git', ['diff', '--cached', '--name-only'], ROOT_DIR);
+        const stagedOthers = stagedOtherRes.stdout
+          .trim()
+          .split(/\r?\n/)
+          .filter((f) => f && f !== 'k8s/deployment.yaml');
+
+        if (!isAlreadyPushed && currentHead && currentHead !== baseHash && stagedOthers.length === 0) {
+          await execCapture('git', ['add', '--', 'k8s/deployment.yaml'], ROOT_DIR);
+          await execCapture('git', ['commit', '--amend', '--no-edit'], ROOT_DIR);
+          await execCapture('git', ['tag', '-f', version], ROOT_DIR);
+          this.appendLog(`[Stage 4] Included k8s/deployment.yaml (${imageTag}) in commit ${version} (clean working tree).`, 'info', 'deploy');
+        }
+      }
+
       this.setStage(3, {
         status: 'passed',
         durationMs: Date.now() - s4Start,
@@ -466,37 +599,37 @@ class PipelineController extends EventEmitter {
     this.appendLog('=== Resetting Demo Environment to v1.0.0 ===', 'highlight', 'system');
 
     try {
-      const rootRes = await execCapture('git', ['rev-list', '--max-parents=0', 'HEAD'], APP_DIR);
-      const rootHash = rootRes.stdout.trim().split(/\r?\n/)[0];
-      if (!rootHash) {
-        throw new Error('Could not find initial Git commit in ./app');
+      const baseHash = await this.resolveBaselineHash();
+      if (!baseHash) {
+        throw new Error('Could not resolve baseline commit for v1.0.0 reset');
       }
 
-      await runCommand('git', ['reset', '--hard', rootHash], {
-        cwd: APP_DIR,
-        onLine: (line) => this.appendLog(line, 'info', 'system'),
-      });
-      await runCommand('git', ['clean', '-fd'], {
-        cwd: APP_DIR,
-        onLine: (line) => this.appendLog(line, 'info', 'system'),
-      });
-
-      const tagsRes = await execCapture('git', ['tag'], APP_DIR);
+      const tagsRes = await execCapture('git', ['tag'], ROOT_DIR);
       const tags = tagsRes.stdout.trim().split(/\r?\n/).filter(Boolean);
       for (const tag of tags) {
-        if (tag !== 'v1.0.0') {
-          await execCapture('git', ['tag', '-d', tag], APP_DIR);
+        if (DEMO_ONLY_TAGS.includes(tag) || (tag !== 'v1.0.0' && tag.startsWith('v1.'))) {
+          await execCapture('git', ['tag', '-d', tag], ROOT_DIR);
         }
       }
 
+      await runCommand('git', ['reset', '--mixed', baseHash], {
+        cwd: ROOT_DIR,
+        onLine: (line) => this.appendLog(line, 'info', 'system'),
+      });
+      await runCommand('git', ['checkout', baseHash, '--', ...DEMO_MANAGED_PATHS], {
+        cwd: ROOT_DIR,
+        onLine: (line) => this.appendLog(line, 'info', 'system'),
+      });
+      await runCommand('git', ['clean', '-fd', '--', 'app'], {
+        cwd: ROOT_DIR,
+        onLine: (line) => this.appendLog(line, 'info', 'system'),
+      });
+
       this.copyReleaseSnapshot('v1.0.0');
-      const dirtyCheck = await execCapture('git', ['status', '--porcelain'], APP_DIR);
-      if (dirtyCheck.stdout.trim().length > 0) {
-        await execCapture('git', ['add', '-A'], APP_DIR);
-        await execCapture('git', ['commit', '--amend', '--no-edit'], APP_DIR);
-      }
-      await execCapture('git', ['tag', '-f', 'v1.0.0'], APP_DIR);
-      this.appendLog('[Reset] Git repository restored to clean v1.0.0.', 'success', 'system');
+      this.updateDeploymentImage('v1.0.0');
+      await execCapture('git', ['tag', '-f', 'v1.0.0', baseHash], ROOT_DIR);
+      await execCapture('git', ['update-ref', BASELINE_REF, baseHash], ROOT_DIR);
+      this.appendLog(`[Reset] Git tree & tags restored cleanly to v1.0.0 (${baseHash.slice(0, 7)}).`, 'success', 'system');
 
       // Ensure solodev-app:v1.0.0 image exists
       const inspectRes = await execCapture('docker', ['image', 'inspect', 'solodev-app:v1.0.0']);
