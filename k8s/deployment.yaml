@@ -22,7 +22,7 @@ spec:
       terminationGracePeriodSeconds: 3
       containers:
         - name: solodev-app
-          image: solodev-app:v1.1.0
+          image: solodev-app:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000

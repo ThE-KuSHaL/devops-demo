@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SoloDev K8s App — v1.1.0</title>
+  <title>SoloDev K8s App — v1.0.0</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -14,7 +14,6 @@
       --muted: #93a3c8;
       --accent: #38bdf8;
       --green: #22c55e;
-      --red: #f87171;
       --purple: #a78bfa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -46,9 +45,22 @@
       flex-wrap: wrap;
       gap: 12px;
     }
-    .title-group h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
-    .subtitle { font-size: 0.85rem; color: var(--muted); margin-top: 3px; }
-    .badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .badges {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -70,7 +82,12 @@
       border-color: rgba(34, 197, 94, 0.4);
       background: rgba(34, 197, 94, 0.1);
     }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
     .pod-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -118,20 +135,12 @@
     }
     button:hover { opacity: 0.92; }
     button:active { transform: scale(0.98); }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      font-size: 0.76rem;
+    .features-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
     }
-    .btn-danger {
-      background: rgba(248, 113, 113, 0.15);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: var(--red);
-      padding: 6px 10px;
-      font-size: 0.76rem;
-    }
-    .features-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .feature-pill {
       font-size: 0.75rem;
       font-family: ui-monospace, monospace;
@@ -141,58 +150,6 @@
       color: var(--purple);
       border: 1px solid rgba(167, 139, 250, 0.35);
     }
-    .task-form {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-      flex-wrap: wrap;
-    }
-    input, select {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 12px;
-      font-size: 0.88rem;
-      outline: none;
-    }
-    input:focus, select:focus { border-color: var(--accent); }
-    .task-input { flex: 1; min-width: 190px; }
-    .task-list {
-      margin-top: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .task-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-    .task-main { display: flex; flex-direction: column; gap: 4px; }
-    .task-title { font-size: 0.92rem; font-weight: 500; }
-    .task-title.done { text-decoration: line-through; color: var(--muted); }
-    .task-meta {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      font-size: 0.74rem;
-      color: var(--muted);
-      font-family: ui-monospace, monospace;
-    }
-    .tag-chip {
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-    }
-    .task-actions { display: flex; gap: 6px; }
     .hop-list {
       margin-top: 12px;
       display: flex;
@@ -219,10 +176,10 @@
       <div class="header">
         <div class="title-group">
           <h1 id="app-name">SoloDev K8s App</h1>
-          <p class="subtitle">Feature 1: Full-Stack Tasks &amp; Notes CRUD API</p>
+          <p class="subtitle">Kubernetes Pod &amp; Rolling Deployment Target</p>
         </div>
         <div class="badges">
-          <span class="badge badge-version" id="version-badge">v1.1.0</span>
+          <span class="badge badge-version" id="version-badge">v1.0.0</span>
           <span class="badge badge-health" id="health-badge"><span class="dot"></span> Healthy</span>
         </div>
       </div>
@@ -245,32 +202,6 @@
     </section>
 
     <section class="card">
-      <div class="header">
-        <div class="stat-label">Tasks &amp; Release Notes Workspace</div>
-        <span class="subtitle" id="task-count">0 items</span>
-      </div>
-
-      <form class="task-form" id="task-form">
-        <input
-          id="task-title"
-          class="task-input"
-          type="text"
-          placeholder="Add a deployment note or task..."
-          required
-        />
-        <select id="task-tag">
-          <option value="feature">feature</option>
-          <option value="infra">infra</option>
-          <option value="ops">ops</option>
-          <option value="bugfix">bugfix</option>
-        </select>
-        <button type="submit">Add Note</button>
-      </form>
-
-      <div class="task-list" id="task-list"></div>
-    </section>
-
-    <section class="card">
       <div class="stat-label">Active Release Capabilities</div>
       <div class="features-list" id="features-list"></div>
     </section>
@@ -284,20 +215,12 @@
   <script>
     const podHistory = [];
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
     function renderHistory() {
       const list = document.getElementById('hop-list');
       list.innerHTML = podHistory
         .map(
           (entry) =>
-            `<div class="hop-item"><span>Pod: <strong>${escapeHtml(entry.podName)}</strong></span><span>v${escapeHtml(entry.version)} · ${new Date(entry.timestamp).toLocaleTimeString()}</span></div>`
+            `<div class="hop-item"><span>Pod: <strong>${entry.podName}</strong></span><span>v${entry.version} · ${new Date(entry.timestamp).toLocaleTimeString()}</span></div>`
         )
         .join('');
     }
@@ -311,8 +234,9 @@
         document.getElementById('pod-name').textContent = data.podName;
         document.getElementById('probe-time').textContent = new Date(data.timestamp).toLocaleTimeString();
 
-        document.getElementById('features-list').innerHTML = (data.features || [])
-          .map((f) => `<span class="feature-pill">${escapeHtml(f)}</span>`)
+        const featuresEl = document.getElementById('features-list');
+        featuresEl.innerHTML = (data.features || [])
+          .map((f) => `<span class="feature-pill">${f}</span>`)
           .join('');
 
         podHistory.unshift(data);
@@ -327,69 +251,8 @@
       }
     }
 
-    async function loadItems() {
-      const res = await fetch('/api/items', { cache: 'no-store' });
-      const data = await res.json();
-      const items = data.items || [];
-      document.getElementById('task-count').textContent = `${items.length} item(s)`;
-      const listEl = document.getElementById('task-list');
-      if (items.length === 0) {
-        listEl.innerHTML = '<div class="subtitle">No items yet. Add one above.</div>';
-        return;
-      }
-      listEl.innerHTML = items
-        .map(
-          (item) => `
-          <div class="task-item">
-            <div class="task-main">
-              <span class="task-title ${item.done ? 'done' : ''}">${escapeHtml(item.title)}</span>
-              <div class="task-meta">
-                <span class="tag-chip">${escapeHtml(item.tag)}</span>
-                <span>Pod: ${escapeHtml(item.createdByPod)}</span>
-              </div>
-            </div>
-            <div class="task-actions">
-              <button class="btn-ghost" type="button" onclick="toggleItem('${escapeHtml(item.id)}')">
-                ${item.done ? 'Undo' : 'Done'}
-              </button>
-              <button class="btn-danger" type="button" onclick="deleteItem('${escapeHtml(item.id)}')">
-                Delete
-              </button>
-            </div>
-          </div>`
-        )
-        .join('');
-    }
-
-    async function toggleItem(id) {
-      await fetch(`/api/items/${encodeURIComponent(id)}`, { method: 'PATCH' });
-      await loadItems();
-    }
-
-    async function deleteItem(id) {
-      await fetch(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      await loadItems();
-    }
-
-    document.getElementById('task-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const titleInput = document.getElementById('task-title');
-      const tagSelect = document.getElementById('task-tag');
-      const title = titleInput.value.trim();
-      if (!title) return;
-
-      await fetch('/api/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, tag: tagSelect.value }),
-      });
-      titleInput.value = '';
-      await loadItems();
-    });
-
     document.getElementById('refresh-pod-btn').addEventListener('click', loadInfo);
     loadInfo();
-    loadItems();
   </script>
 </body>
 </html>
